@@ -355,6 +355,32 @@ export function simplifyDebts(balances: Record<string, number>): Array<{ from: s
   return out;
 }
 
+// Suma por moneda, con pesos primero y el resto de mayor a menor. Sirve para
+// mostrar totales sin mezclar monedas: sumar US$120 a pesos daba un número falso.
+export function totalsByCurrency(exps: Expense[]): Array<{ currency: Currency; total: number }> {
+  const acc: Record<string, number> = {};
+  for (const e of exps) {
+    const c = e.currency || 'ARS';
+    acc[c] = round2((acc[c] || 0) + safeN(e.amount));
+  }
+  return Object.entries(acc)
+    .map(([currency, total]) => ({ currency, total }))
+    .sort((a, b) => (a.currency === 'ARS' ? -1 : b.currency === 'ARS' ? 1 : b.total - a.total));
+}
+
+// Lo que queda por saldar en UN ciclo, por moneda: los gastos del ciclo menos
+// los pagos registrados en ese mismo ciclo. Es el mismo cálculo que Inicio
+// muestra al elegir ese ciclo, así las dos pantallas no se contradicen.
+// (Un pago sin ciclo asignado no descuenta de ninguno, igual que en Inicio.)
+export function cycleDebts(
+  exps: Expense[], payments: Payment[], period: string,
+): Array<{ currency: Currency; transfers: Array<{ from: string; to: string; amount: number }> }> {
+  const pays = (payments || []).filter(p => p.period === period);
+  return totalsByCurrency(exps)
+    .map(({ currency }) => ({ currency, transfers: simplifyDebts(computeBalances(exps, pays, currency)) }))
+    .filter(d => d.transfers.length > 0);
+}
+
 export function lastPayment(payments: Payment[], currency: Currency): Payment | null {
   const inCur = (payments || []).filter(p => (p.currency || 'ARS') === currency);
   if (!inCur.length) return null;
