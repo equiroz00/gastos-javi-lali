@@ -19,6 +19,12 @@ export const FONTS: Record<FontKey, FontConfig> = {
   Nunito:      { label:'Nunito',        url:'Nunito:wght@400;600;700;800;900',                  css:"'Nunito',sans-serif" },
   PlusJakarta: { label:'Plus Jakarta',  url:'Plus+Jakarta+Sans:wght@400;500;600;700;800',       css:"'Plus Jakarta Sans',sans-serif" },
   Jost:        { label:'Jost',          url:'Jost:wght@400;600;700;800;900',                    css:"'Jost',sans-serif" },
+  // Sumadas desde el skill ui-ux-pro-max (búsquedas de tipografía para finanzas y datos).
+  Inter:        { label:'Inter',                url:'Inter:wght@400;500;600;700;800;900',               css:"'Inter',sans-serif" },
+  IBMPlex:      { label:'IBM Plex Sans',        url:'IBM+Plex+Sans:wght@400;500;600;700',               css:"'IBM Plex Sans',sans-serif" },
+  DMSans:       { label:'DM Sans',              url:'DM+Sans:wght@400;500;600;700;800;900',             css:"'DM Sans',sans-serif" },
+  LexendSource: { label:'Lexend + Source Sans', url:'Source+Sans+3:wght@400;600;700;800;900&family=Lexend:wght@500;600;700;800',
+                  css:"'Source Sans 3',sans-serif", head:"'Lexend',sans-serif" },
 };
 
 // Monospaced font for monetary figures — loaded always, used regardless of body font
@@ -137,8 +143,8 @@ export function coerceTheme(key: string): string {
   return LEGACY_DARK.indexOf(key) >= 0 ? 'oscuro' : 'default';
 }
 export function coerceFont(key: string): string {
-  if (key === 'Nunito' || key === 'PlusJakarta' || key === 'Jost') return key;
-  return 'Nunito';
+  // Cualquier clave de FONTS es válida; una desconocida (o vieja) vuelve a Nunito.
+  return Object.prototype.hasOwnProperty.call(FONTS, key) ? key : 'Nunito';
 }
 // Quien nunca eligió variante (todos, hasta este cambio) cae en 'cuenta': es la
 // dirección con el juego de pantallas completo en el documento de diseño.
