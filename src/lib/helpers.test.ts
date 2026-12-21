@@ -10,7 +10,7 @@ import {
   generatePlanExpenses, reassignPlanExpenses, reassignExpensePeriods, sanitize, buildPlan,
   mergeOptions, buildItemsNote, ITEMS_NOTE_HEADER, shortDate, periodRange, nextClosingDate,
   cardKey, cardOptions, myShare, scopeExpenses, originalOf, validatePersonName,
-  proportionalSplit, planNeedsSplitReview,
+  proportionalSplit, planNeedsSplitReview, totalsByCurrency, cycleDebts,
 } from './helpers';
 import { PENDING_PER, DEFAULT_CATS, PAY_METHODS, LEGACY_PAY_METHOD_MAP } from '../constants';
 import type { Expense, Plan, Payment, Period } from '../types';
@@ -337,6 +337,43 @@ describe('calcNetBal', () => {
   it('gastos sin moneda cuentan como ARS', () => {
     const exps = [exp({ paidBy: 'Javi', javiAmount: 50, laliAmount: 50, currency: undefined as never })];
     expect(calcNetBal(exps, [], 'ARS')).toBe(50);
+  });
+});
+
+describe('totalsByCurrency', () => {
+  it('no mezcla monedas y pone pesos primero', () => {
+    const t = totalsByCurrency([
+      exp({ amount: 120, currency: 'USD' }),
+      exp({ amount: 1000, currency: 'ARS' }),
+      exp({ amount: 500, currency: 'ARS' }),
+      exp({ amount: 30, currency: 'EUR' }),
+    ]);
+    expect(t).toEqual([
+      { currency: 'ARS', total: 1500 },
+      { currency: 'USD', total: 120 },
+      { currency: 'EUR', total: 30 },
+    ]);
+  });
+  it('sin gastos devuelve una lista vacía', () => {
+    expect(totalsByCurrency([])).toEqual([]);
+  });
+});
+
+describe('cycleDebts', () => {
+  const gastos = [
+    exp({ id: 'a', period: 'Nov 2026', paidBy: 'Javi', amount: 1000, javiAmount: 500, laliAmount: 500 }),
+    exp({ id: 'b', period: 'Nov 2026', paidBy: 'Lali', amount: 80, currency: 'USD', javiAmount: 40, laliAmount: 40 }),
+  ];
+  it('un ciclo pagado en pesos queda saldado en pesos', () => {
+    const d = cycleDebts(gastos, [pay({ from: 'Lali', to: 'Javi', amount: 500, period: 'Nov 2026' })], 'Nov 2026');
+    expect(d).toEqual([{ currency: 'USD', transfers: [{ from: 'Javi', to: 'Lali', amount: 40 }] }]);
+  });
+  it('un pago de otro ciclo no descuenta', () => {
+    const d = cycleDebts(gastos, [pay({ from: 'Lali', to: 'Javi', amount: 500, period: 'Dic 2026' })], 'Nov 2026');
+    expect(d[0]).toEqual({ currency: 'ARS', transfers: [{ from: 'Lali', to: 'Javi', amount: 500 }] });
+  });
+  it('los gastos privados no generan deuda', () => {
+    expect(cycleDebts([exp({ visibilidad: 'privado', period: 'Nov 2026' })], [], 'Nov 2026')).toEqual([]);
   });
 });
 

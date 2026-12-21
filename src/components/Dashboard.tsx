@@ -365,7 +365,7 @@ function UnifiedHeader({ periods = [], selPeriod, setSelPeriod, periodExps = [],
     <button onClick={() => openPaymentModal(t.from, t.to, t.amount, c, payPeriod)}
       style={primary
         ? { display:'flex', alignItems:'center', justifyContent:'center', gap:'0.4rem', background:C.accent, border:'none', borderRadius:'0.8rem', padding:'0.55rem 0.9rem', color:C.white, fontWeight:800, fontSize:'0.8rem', cursor:'pointer', fontFamily:F, whiteSpace:'nowrap' }
-        : { display:'flex', alignItems:'center', gap:'0.3rem', background:'transparent', border:'1px solid '+C.border, borderRadius:'0.6rem', padding:'0.35rem 0.6rem', color:C.accent, fontWeight:700, fontSize:'0.72rem', cursor:'pointer', fontFamily:F, whiteSpace:'nowrap' }}>
+        : { display:'flex', alignItems:'center', gap:'0.3rem', background:'transparent', border:'1px solid '+line, borderRadius:'0.6rem', padding:'0.35rem 0.6rem', color: band ? ink : C.accent, fontWeight:700, fontSize:'0.72rem', cursor:'pointer', fontFamily:F, whiteSpace:'nowrap' }}>
       <ArrowRightLeft size={13} strokeWidth={2.2} />Registrar
     </button>
   );
@@ -452,16 +452,18 @@ function UnifiedHeader({ periods = [], selPeriod, setSelPeriod, periodExps = [],
   const pctArrow = amtPct === null ? '' : amtPct > 0 ? '▲' : amtPct < 0 ? '▼' : '–';
 
   // ── Fila de balance secundaria (otras monedas) ──────────────────────────────
+  // Usa los colores de la banda (ink/dim/line): con los de siempre (navy y gris)
+  // el saldo en dólares quedaba azul sobre azul, invisible en "Estado de cuenta".
   function secondaryRow(c: string) {
     const d = balData(c);
     return (
-      <div key={c} style={{ padding:'0.6rem 0', borderTop:'1px solid '+C.border }}>
-        <div style={{ fontSize:'0.68rem', color:C.textMuted, fontWeight:600, marginBottom:'0.25rem' }}>Balance {c}</div>
+      <div key={c} style={{ padding:'0.6rem 0', borderTop:'1px solid '+line }}>
+        <div style={{ fontSize:'0.68rem', color:dim, fontWeight:600, marginBottom:'0.25rem' }}>Balance {c}</div>
         {d.noDebt
-          ? <div style={{ fontSize:'0.9rem', fontWeight:800, color:C.navy }}>Al día</div>
+          ? <div style={{ fontSize:'0.9rem', fontWeight:800, color:ink }}>Al día</div>
           : d.transfers.map((t, i) => (
               <div key={i} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:'0.5rem', padding:'0.2rem 0', flexWrap:'wrap' }}>
-                <span style={{ fontSize:'0.8rem', color:C.navy, minWidth:0, overflowWrap:'anywhere' }}><strong>{t.from}</strong> → <strong>{t.to}</strong> <span style={{ fontFamily:MONO, fontWeight:700 }}>{fmt(t.amount, c)}</span></span>
+                <span style={{ fontSize:'0.8rem', color:ink, minWidth:0, overflowWrap:'anywhere' }}><strong>{t.from}</strong> → <strong>{t.to}</strong> <span style={{ fontFamily:MONO, fontWeight:700 }}>{fmt(t.amount, c)}</span></span>
                 <div style={{ flexShrink:0 }}>{settleBtn(t, c)}</div>
               </div>
             ))}
@@ -473,10 +475,10 @@ function UnifiedHeader({ periods = [], selPeriod, setSelPeriod, periodExps = [],
   function detailPanel(c: string) {
     const d = balData(c);
     return (
-      <div key={'det_' + c} style={{ marginTop:'0.75rem', paddingTop:'0.75rem', borderTop:'1px dashed '+C.border }}>
-        <div style={{ fontSize:'0.66rem', color:C.textMuted, fontWeight:700, marginBottom:'0.5rem', textTransform:'uppercase', letterSpacing:'0.05em' }}>Saldos {c}</div>
+      <div key={'det_' + c} style={{ marginTop:'0.75rem', paddingTop:'0.75rem', borderTop:'1px dashed '+line }}>
+        <div style={{ fontSize:'0.66rem', color:dim, fontWeight:700, marginBottom:'0.5rem', textTransform:'uppercase', letterSpacing:'0.05em' }}>Saldos {c}</div>
         {Object.keys(d.balances).length === 0
-          ? <div style={{ fontSize:'0.78rem', color:C.textMuted, marginBottom:'0.5rem' }}>Todos en cero.</div>
+          ? <div style={{ fontSize:'0.78rem', color:dim, marginBottom:'0.5rem' }}>Todos en cero.</div>
           : <div style={{ display:'flex', flexWrap:'wrap', gap:'0.4rem', marginBottom:'0.5rem' }}>
               {Object.entries(d.balances).sort((a, b) => b[1] - a[1]).map(([p, v]) => (
                 <div key={p} style={{ background:C.bg, borderRadius:'0.6rem', padding:'0.4rem 0.6rem', border:'1px solid '+C.border, fontSize:'0.75rem' }}>

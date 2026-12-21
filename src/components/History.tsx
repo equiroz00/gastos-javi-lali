@@ -2,14 +2,31 @@
 import React, { useState } from 'react';
 import { Search, ChevronRight, CircleCheck, X } from 'lucide-react';
 import { C, F, V, MONO, PENDING_PER, SP, FS, DEFAULT_CATS } from '../constants';
-import { fmt, safeN, calcBal, sortByDate, shortDate, cardKey, cardOptions, originalOf } from '../lib/helpers';
+import { fmt, safeN, sortByDate, shortDate, cardKey, cardOptions, originalOf, totalsByCurrency, cycleDebts } from '../lib/helpers';
 import { useScope, useScopedExpenses } from '../lib/useScope';
 import useAppStore from '../store/useAppStore';
 import { useSettings, useCustomCats, usePayments } from '../lib/queries';
 import { Card, ScrollFilter, ScreenHeader, AmountBand, SectionLabel, Row, BentoAuto } from './ui';
 import { useIsDesktop } from '../lib/useIsDesktop';
 import ExpenseList from './ExpenseList';
-import type { Expense } from '../types';
+import type { Expense, Payment } from '../types';
+
+// "$1.230.510 + US$120": cada moneda por separado (sumarlas daba un total falso).
+function fmtTotals(exps: Expense[]): string {
+  const t = totalsByCurrency(exps);
+  return t.length ? t.map(x => fmt(x.total, x.currency)).join(' + ') : fmt(0);
+}
+
+// Texto corto de la deuda de un ciclo: "Lali debe $138.105 y US$60". Si hay más
+// de una persona que debe, cada transferencia va con su destino.
+function debtText(debts: ReturnType<typeof cycleDebts>): string {
+  const all = debts.flatMap(d => d.transfers.map(t => ({ ...t, currency: d.currency })));
+  if (!all.length) return '';
+  const oneDebtor = all.every(t => t.from === all[0].from);
+  return oneDebtor
+    ? all[0].from + ' debe ' + all.map(t => fmt(t.amount, t.currency)).join(' y ')
+    : all.map(t => t.from + ' → ' + t.to + ' ' + fmt(t.amount, t.currency)).join(' · ');
+}
 
 interface PeriodBlockProps {
   period: string;
@@ -25,11 +42,19 @@ interface PeriodBlockProps {
   // false en "Solo tuyo": la deuda entre los dos es compartida por definición, y
   // calcularla sobre copias con "tu parte" daría un número inventado.
   showBalance?: boolean;
+  // Pagos entre ustedes: la deuda del ciclo descuenta los pagos registrados en él.
+  payments: Payment[];
 }
 
-function PeriodBlock({ period, exps, isOpen, isPending, isSelected, hasSelection, onToggle, onDelete, onEdit, range, showBalance = true }: PeriodBlockProps) {
-  const total = exps.reduce((s, e) => s + safeN(e.amount), 0);
-  const bal = showBalance ? calcBal(exps.filter(e => (e.currency || 'ARS') === 'ARS')) : 0;
+function PeriodBlock({ period, exps, isOpen, isPending, isSelected, hasSelection, onToggle, onDelete, onEdit, range, showBalance = true, payments }: PeriodBlockProps) {
+  // Antes: el total sumaba todas las monedas como si fueran pesos, y la deuda
+  // ignoraba los pagos (un ciclo ya saldado seguía diciendo "Lali debe…").
+  const totals  = totalsByCurrency(exps);
+  const main    = totals[0] ? fmt(totals[0].total, totals[0].currency) : fmt(0);
+  const others  = totals.slice(1).map(t => fmt(t.total, t.currency)).join(' + ');
+  const debt    = showBalance && !isPending ? debtText(cycleDebts(exps, payments, period)) : '';
+  // "Al día" solo si hubo algo para compartir (un ciclo de puros privados no se salda).
+  const settled = showBalance && !isPending && !debt && exps.some(e => e.visibilidad !== 'privado');
   const highlighted = isOpen || isSelected;
 
   // ── "Estado de cuenta": el ciclo es una FILA con filete, no una tarjeta ────
@@ -50,10 +75,14 @@ function PeriodBlock({ period, exps, isOpen, isPending, isSelected, hasSelection
             </div>
             <div style={{ fontSize:'0.66rem', color:C.textMuted, marginTop:'0.1rem' }}>
               {exps.length} gasto{exps.length !== 1 ? 's' : ''}{range ? ' · ' + range : ''}
-              {!isPending && Math.abs(bal) >= 1 && <> · {bal > 0 ? 'Lali debe' : 'Javi debe'} {fmt(Math.abs(bal))}</>}
             </div>
+            {debt && <div style={{ fontSize:'0.7rem', color:C.warn, fontWeight:700, fontFamily:MONO, marginTop:'0.15rem' }}>{debt}</div>}
+            {settled && <div style={{ fontSize:'0.7rem', color:C.ok, fontWeight:700, marginTop:'0.15rem' }}>✓ Al día</div>}
           </div>
-          <span style={{ fontFamily:MONO, fontSize:'0.82rem', fontWeight:700, color:C.navy, flexShrink:0 }}>{fmt(total)}</span>
+          <div style={{ textAlign:'right', flexShrink:0 }}>
+            <div style={{ fontFamily:MONO, fontSize:'0.82rem', fontWeight:700, color:C.navy }}>{main}</div>
+            {others && <div style={{ fontFamily:MONO, fontSize:'0.7rem', color:C.textMuted }}>{others}</div>}
+          </div>
           <ChevronRight size={15} strokeWidth={2} color={C.textMuted} style={{ flexShrink:0, transform: highlighted ? 'rotate(90deg)' : 'none', transition:'transform 0.2s' }} />
         </div>
         {highlighted && <ExpenseList expenses={exps} onDelete={onDelete} onEdit={onEdit} />}
@@ -77,19 +106,14 @@ function PeriodBlock({ period, exps, isOpen, isPending, isSelected, hasSelection
       >
         <div>
           <div style={{ fontWeight:800, color:textColor, fontSize:'0.9rem' }}>{isPending ? 'Cuotas pendientes' : period}</div>
-          <div style={{ fontSize:'0.7rem', color:subColor, marginTop:'0.1rem' }}>{exps.length} gastos · {fmt(total)}</div>
+          <div style={{ fontSize:'0.7rem', color:subColor, marginTop:'0.1rem' }}>{exps.length} gastos · <span style={{ fontFamily:MONO }}>{fmtTotals(exps)}</span></div>
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:'0.75rem' }}>
-          {!isPending && showBalance && (
-            Math.abs(bal) >= 1 ? (
-              <div style={{ textAlign:'right' }}>
-                <div style={{ fontSize:'0.7rem', fontWeight:800, color:balColor }}>{bal > 0 ? 'Lali debe' : 'Javi debe'}</div>
-                <div style={{ fontSize:'0.7rem', fontWeight:800, color:balColor }}>{fmt(Math.abs(bal))}</div>
-              </div>
-            ) : (
-              <div style={{ fontSize:'0.7rem', color:okColor, fontWeight:700 }}>✓ Al día</div>
-            )
-          )}
+          {debt ? (
+            <div style={{ textAlign:'right', fontSize:'0.7rem', fontWeight:800, color:balColor, fontFamily:MONO, maxWidth:'11rem' }}>{debt}</div>
+          ) : settled ? (
+            <div style={{ fontSize:'0.7rem', color:okColor, fontWeight:700 }}>✓ Al día</div>
+          ) : null}
           <span style={{ color:subColor, fontSize:'0.85rem' }}>
             {hasSelection ? (isSelected ? '✓' : '○') : (isOpen ? '▲' : '▼')}
           </span>
@@ -190,7 +214,12 @@ export default function History() {
     const cfg = (settings.periods || []).find(x => x.name === p);
     return cfg ? shortDate(cfg.start) + ' – ' + shortDate(cfg.end) : '';
   };
-  const totalAcum   = baseExpenses.reduce((s, e) => s + safeN(e.amount), 0);
+  // Lo gastado en los ciclos: sin las cuotas futuras (todavía no se gastaron;
+  // tienen su propia fila) y con cada moneda por separado.
+  const cycleExps   = baseExpenses.filter(e => e.period !== PENDING_PER);
+  const cycleTotals = totalsByCurrency(cycleExps);
+  const bandAmount  = cycleTotals[0] ? fmt(cycleTotals[0].total, cycleTotals[0].currency) : fmt(0);
+  const bandOthers  = cycleTotals.slice(1).map(t => fmt(t.total, t.currency)).join(' + ');
   const nCiclos     = allSorted.filter(p => p !== PENDING_PER).length;
   const sortedPays  = [...payments].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
@@ -200,8 +229,8 @@ export default function History() {
       <AmountBand
         // Con una tarjeta elegida, el titular responde "¿cuánto gasté con esta?".
         eyebrow={(isMine ? (cardFilter !== 'Todas' ? 'Gastaste vos con ' + cardFilter : 'Gastaste vos') : (cardFilter !== 'Todas' ? 'Total con ' + cardFilter : 'Total acumulado')) + ' · ' + nCiclos + ' ciclo' + (nCiclos !== 1 ? 's' : '')}
-        amount={fmt(totalAcum)}
-        sub={baseExpenses.length === 1 ? '1 gasto registrado' : baseExpenses.length + ' gastos registrados'}
+        amount={bandAmount}
+        sub={<>{bandOthers && <>y <span style={{ fontFamily:MONO, fontWeight:700 }}>{bandOthers}</span> · </>}{cycleExps.length === 1 ? '1 gasto registrado' : cycleExps.length + ' gastos registrados'}</>}
       />
     </div>
   ) : null;
@@ -260,7 +289,7 @@ export default function History() {
       </div>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', fontSize:'0.72rem', color:C.textMuted, marginTop:'0.4rem' }}>
         <span>{baseExpenses.length} gasto{baseExpenses.length !== 1 ? 's' : ''}</span>
-        <span style={{ fontFamily:MONO, color:C.navy, fontWeight:700 }}>{fmt(totalAcum)}</span>
+        <span style={{ fontFamily:MONO, color:C.navy, fontWeight:700 }}>{fmtTotals(baseExpenses)}</span>
       </div>
     </div>
   ) : null;
@@ -292,6 +321,7 @@ export default function History() {
             onDelete={requestDelete}
             onEdit={setEditingExpense}
             showBalance={!isMine}
+            payments={payments}
           />
         ))}
       </div>
