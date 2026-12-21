@@ -27,3 +27,7 @@ desktop.ini
 *.njsproj
 *.sln
 *.sw?
+
+# Caché de Python: se regenera solo y depende de la versión instalada
+__pycache__/
+*.pyc
