@@ -4,7 +4,7 @@ import { Loader2, LogOut, Wallet } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
 import { auth } from './firebase.js';
-import { C, F, USER_MAP, applyTheme, FONTS, MAXW, SHELL_MAXW, SP } from './constants.js';
+import { C, F, USER_MAP, applyTheme, FONTS, coerceFont, MAXW, SHELL_MAXW, SP } from './constants.js';
 import { queryClient } from './lib/queryClient';
 import { parseExpenses, parsePayments, parsePlans, parseSettingsDoc } from './lib/schemas';
 import type { UserName, Settings, Expense, Plan, Payment } from './types.js';
@@ -71,12 +71,17 @@ export default function App() {
   applyTheme(userTheme || 'default', userFont || 'Nunito', userUI || 'cuenta');
 
   useEffect(() => {
-    const fd = FONTS[(userFont || 'Nunito') as keyof typeof FONTS] || FONTS.Nunito;
+    const fd = FONTS[coerceFont(userFont || 'Nunito') as keyof typeof FONTS] || FONTS.Nunito;
     const l = document.createElement('link');
     l.href = `https://fonts.googleapis.com/css2?family=${fd.url}&family=JetBrains+Mono:wght@500;600;700&display=swap`;
     l.rel = 'stylesheet';
     document.head.appendChild(l);
     document.body.style.fontFamily = fd.css;
+    // Pares de fuentes (ej. Lexend + Source Sans): los títulos h1–h3 usan la de
+    // títulos. Con una sola fuente la regla queda vacía y todo usa la misma.
+    let headStyle = document.getElementById('font-head') as HTMLStyleElement | null;
+    if (!headStyle) { headStyle = document.createElement('style'); headStyle.id = 'font-head'; document.head.appendChild(headStyle); }
+    headStyle.textContent = fd.head ? `h1,h2,h3{font-family:${fd.head}}` : '';
     document.body.style.background = C.bg;
   }, [userFont]);
 

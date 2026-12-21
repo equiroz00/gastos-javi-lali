@@ -171,7 +171,7 @@ export interface ExpenseForm {
 }
 
 export type ThemeKey = 'default' | 'budgetflow' | 'oscuro';
-export type FontKey  = 'Nunito' | 'PlusJakarta' | 'Jost';
+export type FontKey  = 'Nunito' | 'PlusJakarta' | 'Jost' | 'Inter' | 'IBMPlex' | 'DMSans' | 'LexendSource';
 
 // ── Variantes de interfaz ─────────────────────────────────────────────────────
 // Las dos direcciones del rediseño. NO llevan color: los colores siguen saliendo
@@ -217,4 +217,7 @@ export interface ThemeConfig {
 
 export interface FontConfig {
   label: string; url: string; css: string;
+  // Fuente aparte para los títulos (h1–h3). Solo la usan los pares de fuentes;
+  // si falta, los títulos usan la misma que el resto.
+  head?: string;
 }
